@@ -1,0 +1,19 @@
+{
+  "id": "sample-novel",
+  "title": "示例小说",
+  "author": "演示作者",
+  "category": "novel",
+  "description": "导入测试用示例",
+  "chapters": [
+    {
+      "id": "1",
+      "title": "第一章 开端",
+      "content": "这是一个示例章节。你可以把完整小说按章拆成多个 chapter，每章填写 title 和 content。\n\n点击「朗读本章」即可听全文，或点击段落旁的喇叭图标朗读单段。"
+    },
+    {
+      "id": "2",
+      "title": "第二章 发展",
+      "content": "第二章的正文写在这里。\n\n支持任意长度的文本，建议每章单独一个文件条目，便于分章朗读。"
+    }
+  ]
+}
