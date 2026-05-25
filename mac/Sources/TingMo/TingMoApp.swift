@@ -9,7 +9,7 @@ struct TingMoApp: App {
       ContentView()
         .environment(store)
     }
-    .defaultSize(width: 960, height: 720)
+    .defaultSize(width: 1180, height: 760)
     .commands {
       CommandGroup(replacing: .newItem) {}
     }

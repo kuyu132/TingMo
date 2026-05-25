@@ -15,13 +15,11 @@ enum EpubParser {
     let navTitles = try loadNavTitles(package: package, opfDir: opfDir)
 
     var chapters: [Chapter] = []
+    var leadingTexts: [String] = []
     for (index, itemRef) in package.spine.enumerated() {
       guard let item = package.manifest[itemRef] else { continue }
       let mediaType = item.mediaType.lowercased()
       guard mediaType.contains("html") || mediaType.contains("xml") else { continue }
-      if item.id.lowercased().contains("nav") || item.href.lowercased().contains("toc") {
-        continue
-      }
 
       let fileURL = opfDir.appendingPathComponent(item.href)
       guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
@@ -29,14 +27,46 @@ enum EpubParser {
       let text = HTMLTextExtractor.plainText(from: html)
       guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
 
+      if item.id.lowercased().contains("nav") || item.href.lowercased().contains("toc") {
+        if chapters.isEmpty {
+          leadingTexts.append(text)
+        }
+        continue
+      }
+
       let title = navTitles[item.id]
         ?? HTMLTextExtractor.firstHeading(from: html)
         ?? "第 \(index + 1) 章"
+      if chapters.isEmpty, navTitles[item.id] == nil, !looksLikeChapterTitle(title) {
+        leadingTexts.append(text)
+        continue
+      }
       chapters.append(Chapter(id: "ch-\(index + 1)", title: title, content: text))
     }
 
     guard !chapters.isEmpty else {
-      throw BookImportError.emptyContent
+      if leadingTexts.isEmpty {
+        throw BookImportError.emptyContent
+      }
+      chapters = [
+        Chapter(id: "ch-1", title: "开篇与目录", content: leadingTexts.joined(separator: "\n\n")),
+      ]
+      return Book(
+        id: "epub-\(url.lastPathComponent)-\(url.fileSize ?? 0)",
+        title: package.title ?? url.deletingPathExtension().lastPathComponent,
+        author: package.author ?? "未知",
+        category: .other,
+        description: "从 EPUB 导入",
+        chapters: chapters,
+        sourcePath: url.path
+      )
+    }
+
+    if !leadingTexts.isEmpty {
+      chapters.insert(
+        Chapter(id: "ch-0", title: "开篇与目录", content: leadingTexts.joined(separator: "\n\n")),
+        at: 0
+      )
     }
 
     return Book(
@@ -48,6 +78,18 @@ enum EpubParser {
       chapters: chapters,
       sourcePath: url.path
     )
+  }
+
+  private static func looksLikeChapterTitle(_ title: String) -> Bool {
+    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let patterns = [
+      #"^第[一二三四五六七八九十百千万零〇0-9]+[章节回卷集部]"#,
+      #"^(Chapter|CHAPTER)\s+\d+"#,
+      #"^(序章|序言|前言|楔子|引子|尾声|后记|番外)"#,
+    ]
+    return patterns.contains { pattern in
+      trimmed.range(of: pattern, options: .regularExpression) != nil
+    }
   }
 
   private static func unzip(epub url: URL, to destination: URL) throws {

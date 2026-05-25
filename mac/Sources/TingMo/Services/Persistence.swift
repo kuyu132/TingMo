@@ -3,6 +3,8 @@ import Foundation
 enum Persistence {
   private static let customBooksKey = "tingmo_custom_books"
   private static let progressKey = "tingmo_progress"
+  private static let outputDirectoryKey = "tingmo_output_directory"
+  private static let aiSettingsKey = "tingmo_ai_settings"
   private static let legacyCustomBooksKey = "bookvoice_custom_books"
   private static let legacyProgressKey = "bookvoice_progress"
 
@@ -48,5 +50,32 @@ enum Persistence {
   static func saveProgress(_ progress: ReadingProgress) {
     guard let data = try? JSONEncoder().encode(progress) else { return }
     UserDefaults.standard.set(data, forKey: progressKey)
+  }
+
+  static func loadOutputDirectory() -> URL? {
+    guard let path = UserDefaults.standard.string(forKey: outputDirectoryKey),
+          !path.isEmpty
+    else { return nil }
+    return URL(fileURLWithPath: path, isDirectory: true)
+  }
+
+  static func saveOutputDirectory(_ url: URL?) {
+    if let url {
+      UserDefaults.standard.set(url.path, forKey: outputDirectoryKey)
+    } else {
+      UserDefaults.standard.removeObject(forKey: outputDirectoryKey)
+    }
+  }
+
+  static func loadAISettings() -> AISettings {
+    guard let data = UserDefaults.standard.data(forKey: aiSettingsKey),
+          let settings = try? JSONDecoder().decode(AISettings.self, from: data)
+    else { return AISettings() }
+    return settings
+  }
+
+  static func saveAISettings(_ settings: AISettings) {
+    guard let data = try? JSONEncoder().encode(settings) else { return }
+    UserDefaults.standard.set(data, forKey: aiSettingsKey)
   }
 }

@@ -9,23 +9,25 @@ struct ExportView: View {
     @Bindable var speech = store.speech
 
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        header
-        contentPreviewSection
-        outputSection
-        voiceSection
-        exportActions
-        if store.exportState.isExporting, let progress = store.exportState.progress {
-          progressSection(progress)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top, spacing: 20) {
+          mainColumn
+            .frame(minWidth: 460, maxWidth: .infinity, alignment: .topLeading)
+          settingsColumn
+            .frame(width: 340, alignment: .topLeading)
         }
-        if !store.exportState.completedURLs.isEmpty {
-          completedSection
+        .padding(24)
+
+        VStack(alignment: .leading, spacing: 16) {
+          mainColumn
+          settingsColumn
         }
+        .padding(20)
       }
-      .padding(24)
-      .frame(maxWidth: 720, alignment: .leading)
+      .frame(maxWidth: 1120, alignment: .topLeading)
       .frame(maxWidth: .infinity)
     }
+    .background(Color(nsColor: .textBackgroundColor).opacity(0.45))
     .navigationTitle("导出语音")
     .onAppear {
       if store.previewChapter(in: book) == nil {
@@ -46,38 +48,98 @@ struct ExportView: View {
     } message: {
       Text(store.exportState.error ?? "")
     }
+    .alert("AI 简介错误", isPresented: .init(
+      get: { store.chapterSummaryState.error != nil },
+      set: { if !$0 { store.chapterSummaryState.error = nil } }
+    )) {
+      Button("好") { store.chapterSummaryState.error = nil }
+    } message: {
+      Text(store.chapterSummaryState.error ?? "")
+    }
+  }
+
+  private var mainColumn: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      header
+      contentPreviewSection
+      if store.exportState.isExporting, let progress = store.exportState.progress {
+        progressSection(progress)
+      }
+      if !store.exportState.completedURLs.isEmpty {
+        completedSection
+      }
+    }
+  }
+
+  private var settingsColumn: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      outputSection
+      voiceSection
+      aiSummarySection
+      exportActions
+    }
   }
 
   private var header: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(book.title).font(.title2.bold())
-      Text(book.author).foregroundStyle(.secondary)
-      Text("共 \(book.chapters.count) 章，已选 \(store.selectedChapterIds.count) 章")
-        .font(.caption)
-        .foregroundStyle(.tertiary)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        VStack(alignment: .leading, spacing: 5) {
+          Text(book.title)
+            .font(.title2.bold())
+            .lineLimit(2)
+          Text(book.author)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Label("\(store.selectedChapterIds.count)/\(book.chapters.count)", systemImage: "checklist")
+          .font(.callout.weight(.medium))
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 5)
+          .background(.secondary.opacity(0.12))
+          .clipShape(RoundedRectangle(cornerRadius: 8))
+      }
+
+      if let description = book.description, !description.isEmpty {
+        Text(description)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(3)
+      } else {
+        Text("选择章节后可试听前 \(PreviewLimits.maxCharacters) 字，导出时会生成完整章节音频。")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
     }
   }
 
   @ViewBuilder
   private var contentPreviewSection: some View {
     if let chapter = store.previewChapter(in: book) {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 14) {
         HStack(alignment: .center) {
           VStack(alignment: .leading, spacing: 4) {
-            Text(chapter.title).font(.headline)
-            Text("\(chapter.content.count) 字")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            if chapter.content.count > PreviewLimits.maxCharacters {
-              Text("试听前 \(PreviewLimits.maxCharacters) 字，导出全文")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+            Label {
+              Text(chapter.title)
+                .font(.headline)
+                .lineLimit(2)
+            } icon: {
+              Image(systemName: "text.book.closed")
             }
-            if !store.selectedChapterIds.contains(chapter.id) {
-              Text("未勾选导出")
-                .font(.caption2)
-                .foregroundStyle(.orange)
+
+            HStack(spacing: 8) {
+              Text("\(chapter.content.count) 字")
+              if chapter.content.count > PreviewLimits.maxCharacters {
+                Text("试听前 \(PreviewLimits.maxCharacters) 字")
+              }
+              if !store.selectedChapterIds.contains(chapter.id) {
+                Text("未勾选导出")
+                  .foregroundStyle(.orange)
+              }
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
           }
           Spacer()
           previewControls(for: chapter)
@@ -93,8 +155,7 @@ struct ExportView: View {
         .frame(minHeight: 180, maxHeight: 360)
       }
       .padding(16)
-      .background(.quaternary.opacity(0.4))
-      .clipShape(RoundedRectangle(cornerRadius: 12))
+      .panelBackground()
     } else {
       ContentUnavailableView("选择章节", systemImage: "text.book.closed", description: Text("在左侧点击章节查看正文并试听"))
         .frame(minHeight: 160)
@@ -108,13 +169,25 @@ struct ExportView: View {
       if store.isPreviewGenerating {
         ProgressView()
           .controlSize(.small)
-        Button("取消") { store.stopPlayback() }
+        Button {
+          store.stopPlayback()
+        } label: {
+          Label("取消", systemImage: "xmark")
+        }
           .buttonStyle(.bordered)
       } else if store.ttsEngine == .system && speech.isSpeaking && !speech.isPaused {
-        Button("暂停") { speech.pause() }
+        Button {
+          speech.pause()
+        } label: {
+          Label("暂停", systemImage: "pause.fill")
+        }
           .buttonStyle(.bordered)
       } else if store.ttsEngine == .system && speech.isPaused {
-        Button("继续") { speech.resume() }
+        Button {
+          speech.resume()
+        } label: {
+          Label("继续", systemImage: "play.fill")
+        }
           .buttonStyle(.bordered)
       } else {
         Button {
@@ -129,7 +202,11 @@ struct ExportView: View {
       }
 
       if (store.ttsEngine == .system && (speech.isSpeaking || speech.isPaused)) || store.audioPlayer.isPlaying {
-        Button("停止") { store.stopPlayback() }
+        Button {
+          store.stopPlayback()
+        } label: {
+          Label("停止", systemImage: "stop.fill")
+        }
           .buttonStyle(.bordered)
       }
     }
@@ -138,15 +215,22 @@ struct ExportView: View {
   private var outputSection: some View {
     @Bindable var store = store
 
-    return VStack(alignment: .leading, spacing: 8) {
-      Text("输出位置").font(.headline)
-      HStack {
+    return VStack(alignment: .leading, spacing: 12) {
+      Label("输出", systemImage: "folder")
+        .font(.headline)
+
+      VStack(alignment: .leading, spacing: 8) {
         Text(store.outputDirectory?.path ?? "未选择文件夹")
-          .font(.caption)
+          .font(.caption.monospaced())
           .lineLimit(2)
           .foregroundStyle(store.outputDirectory == nil ? .secondary : .primary)
-        Spacer()
-        Button("选择文件夹…") { store.pickOutputDirectory() }
+          .frame(maxWidth: .infinity, alignment: .leading)
+
+        Button {
+          store.pickOutputDirectory()
+        } label: {
+          Label("选择文件夹", systemImage: "folder.badge.plus")
+        }
           .buttonStyle(.bordered)
       }
 
@@ -162,8 +246,7 @@ struct ExportView: View {
         .foregroundStyle(.tertiary)
     }
     .padding(16)
-    .background(.quaternary.opacity(0.4))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .panelBackground()
   }
 
   private var voiceSection: some View {
@@ -171,7 +254,8 @@ struct ExportView: View {
     @Bindable var store = store
 
     return VStack(alignment: .leading, spacing: 12) {
-      Text("语音设置").font(.headline)
+      Label("语音", systemImage: "waveform")
+        .font(.headline)
 
       Picker("语音引擎", selection: $store.ttsEngine) {
         ForEach(TTSEngine.allCases) { engine in
@@ -230,23 +314,109 @@ struct ExportView: View {
       }
     }
     .padding(16)
-    .background(.quaternary.opacity(0.4))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .panelBackground()
   }
 
   private var exportActions: some View {
-    HStack(spacing: 12) {
-      Button("导出选中章节") {
+    VStack(alignment: .leading, spacing: 10) {
+      Button {
         store.exportSelectedChapters(for: book)
+      } label: {
+        Label("导出选中章节", systemImage: "square.and.arrow.down")
       }
       .buttonStyle(.borderedProminent)
+      .controlSize(.large)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .disabled(store.exportState.isExporting || store.selectedChapterIds.isEmpty)
 
       if store.exportState.isExporting {
-        Button("取消") { store.cancelExport() }
+        Button {
+          store.cancelExport()
+        } label: {
+          Label("取消导出", systemImage: "xmark.circle")
+        }
           .foregroundStyle(.red)
       }
+
+      Divider()
+
+      Button {
+        store.generateChapterSummariesLRC(for: book)
+      } label: {
+        Label("生成章节简介 LRC", systemImage: "text.badge.star")
+      }
+      .buttonStyle(.bordered)
+      .controlSize(.large)
+      .disabled(store.chapterSummaryState.isGenerating || store.selectedChapterIds.isEmpty)
+
+      if store.chapterSummaryState.isGenerating {
+        if let progress = store.chapterSummaryState.progress {
+          ProgressView(value: progress.fraction) {
+            Text("正在生成：\(progress.chapterTitle)")
+              .lineLimit(1)
+          }
+          Text("\(progress.currentIndex) / \(progress.total)")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        } else {
+          ProgressView("准备生成章节简介")
+        }
+
+        Button {
+          store.cancelChapterSummaryGeneration()
+        } label: {
+          Label("取消生成", systemImage: "xmark.circle")
+        }
+        .foregroundStyle(.red)
+      }
+
+      if let url = store.chapterSummaryState.completedURL {
+        HStack(spacing: 8) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(url.lastPathComponent)
+              .font(.caption)
+              .lineLimit(1)
+            Text("歌词格式文件")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
+          Button {
+            store.revealChapterSummaryFile()
+          } label: {
+            Image(systemName: "magnifyingglass")
+          }
+          .buttonStyle(.bordered)
+          .help("在 Finder 中显示")
+        }
+      }
     }
+    .padding(16)
+    .panelBackground()
+  }
+
+  private var aiSummarySection: some View {
+    @Bindable var store = store
+
+    return VStack(alignment: .leading, spacing: 12) {
+      Label("AI 简介", systemImage: "sparkles")
+        .font(.headline)
+
+      SecureField("API Key", text: $store.aiSettings.apiKey)
+        .textFieldStyle(.roundedBorder)
+
+      TextField("接口地址", text: $store.aiSettings.baseURL)
+        .textFieldStyle(.roundedBorder)
+
+      TextField("模型", text: $store.aiSettings.model)
+        .textFieldStyle(.roundedBorder)
+
+      Text("使用 OpenAI 兼容的 /chat/completions 接口，输出为 .lrc 歌词文件。")
+        .font(.caption2)
+        .foregroundStyle(.tertiary)
+    }
+    .padding(16)
+    .panelBackground()
   }
 
   private func progressSection(_ progress: ExportProgress) -> some View {
@@ -259,8 +429,7 @@ struct ExportView: View {
         .foregroundStyle(.secondary)
     }
     .padding(16)
-    .background(.quaternary.opacity(0.4))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .panelBackground()
   }
 
   private var completedSection: some View {
@@ -271,6 +440,14 @@ struct ExportView: View {
       Text("共 \(store.exportState.completedURLs.count) 个 \(store.exportFormat.displayName) 文件")
         .font(.caption)
         .foregroundStyle(.secondary)
+
+      Button {
+        store.openCompletedExportFolder()
+      } label: {
+        Label("打开输出文件夹", systemImage: "folder")
+      }
+      .buttonStyle(.bordered)
+      .disabled(store.exportState.completedDirectory == nil)
 
       ForEach(store.exportState.completedURLs, id: \.self) { url in
         HStack(spacing: 12) {
@@ -291,11 +468,29 @@ struct ExportView: View {
           }
           .buttonStyle(.bordered)
           .help(store.audioPlayer.playingURL == url && store.audioPlayer.isPlaying ? "停止" : "试听")
+
+          Button {
+            store.revealInFinder(url)
+          } label: {
+            Image(systemName: "magnifyingglass")
+          }
+          .buttonStyle(.bordered)
+          .help("在 Finder 中显示")
         }
       }
     }
     .padding(16)
-    .background(.quaternary.opacity(0.4))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .panelBackground()
+  }
+}
+
+private extension View {
+  func panelBackground() -> some View {
+    background(.regularMaterial)
+      .overlay {
+        RoundedRectangle(cornerRadius: 8)
+          .strokeBorder(.separator.opacity(0.35))
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 8))
   }
 }

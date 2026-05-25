@@ -6,23 +6,34 @@ struct ImportDropView: View {
   @State private var isTargeted = false
 
   var body: some View {
-    VStack(spacing: 12) {
-      Image(systemName: "arrow.down.doc")
-        .font(.system(size: 36))
-        .foregroundStyle(isTargeted ? .blue : .secondary)
-      Text("拖入 TXT 或 EPUB 文件")
-        .font(.headline)
-      Text("自动识别章节，使用本地 Sherpa 模型导出 MP3 或 WAV")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      Button("选择文件…") {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        Image(systemName: "arrow.down.doc")
+          .font(.system(size: 24, weight: .semibold))
+          .foregroundStyle(isTargeted ? .blue : .secondary)
+          .frame(width: 34, height: 34)
+          .background(.secondary.opacity(0.1))
+          .clipShape(RoundedRectangle(cornerRadius: 8))
+
+        VStack(alignment: .leading, spacing: 3) {
+          Text("导入书籍")
+            .font(.headline)
+          Text("支持 TXT、EPUB、JSON")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
+
+      Button {
         store.pickImportFile()
+      } label: {
+        Label("选择文件", systemImage: "plus")
       }
       .buttonStyle(.bordered)
     }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 24)
-    .background(isTargeted ? Color.blue.opacity(0.08) : Color.clear)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14)
+    .background(isTargeted ? Color.blue.opacity(0.08) : Color.secondary.opacity(0.06))
     .overlay {
       RoundedRectangle(cornerRadius: 12)
         .strokeBorder(isTargeted ? Color.blue : Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 2, dash: [8]))

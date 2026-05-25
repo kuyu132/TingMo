@@ -10,7 +10,7 @@ enum TxtParser {
 
   static func parse(url: URL) throws -> Book {
     let data = try Data(contentsOf: url)
-  let text = decodeText(from: data)
+    let text = decodeText(from: data)
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw BookImportError.emptyContent
     }
@@ -41,7 +41,7 @@ enum TxtParser {
     if let gb = String(data: data, encoding: gb18030), !gb.isEmpty {
       return gb
     }
-  return String(decoding: data, as: UTF8.self)
+    return String(decoding: data, as: UTF8.self)
   }
 
   private static func splitChapters(from text: String) -> [Chapter] {
@@ -57,7 +57,7 @@ enum TxtParser {
       return [Chapter(id: "1", title: "全文", content: normalized)]
     }
 
-    var chapters: [Chapter] = []
+    var parsed: [(title: String, body: String, titleRange: NSRange)] = []
     for (index, match) in matches.enumerated() {
       let title = nsText.substring(with: match.range).trimmingCharacters(in: .whitespacesAndNewlines)
       let contentStart = match.range.location + match.range.length
@@ -70,12 +70,24 @@ enum TxtParser {
       let body = nsText.substring(with: NSRange(location: contentStart, length: contentEnd - contentStart))
         .trimmingCharacters(in: .whitespacesAndNewlines)
       guard !body.isEmpty else { continue }
-      chapters.append(Chapter(id: "ch-\(index + 1)", title: title, content: body))
+      parsed.append((title: title, body: body, titleRange: match.range))
     }
 
-    if chapters.isEmpty {
+    guard let firstChapter = parsed.first else {
       return [Chapter(id: "1", title: "全文", content: normalized)]
     }
+
+    var chapters: [Chapter] = []
+    let leadingText = nsText.substring(with: NSRange(location: 0, length: firstChapter.titleRange.location))
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    if !leadingText.isEmpty {
+      chapters.append(Chapter(id: "ch-1", title: "开篇与目录", content: leadingText))
+    }
+
+    for item in parsed {
+      chapters.append(Chapter(id: "ch-\(chapters.count + 1)", title: item.title, content: item.body))
+    }
+
     return chapters
   }
 

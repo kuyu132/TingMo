@@ -13,6 +13,17 @@ struct ExportState {
   var progress: ExportProgress?
   var completedURLs: [URL] = []
   var error: String?
+
+  var completedDirectory: URL? {
+    completedURLs.first?.deletingLastPathComponent()
+  }
+}
+
+struct ChapterSummaryState {
+  var isGenerating = false
+  var progress: ChapterSummaryProgress?
+  var completedURL: URL?
+  var error: String?
 }
 
 enum PreviewLimits {
@@ -26,7 +37,11 @@ final class BookStore {
   var screen: AppScreen = .library
   var importError: String?
   var selectedChapterIds: Set<String> = []
-  var outputDirectory: URL?
+  var outputDirectory: URL? {
+    didSet {
+      Persistence.saveOutputDirectory(outputDirectory)
+    }
+  }
   var exportFormat: AudioExportFormat = .mp3
   var exportState = ExportState()
   var previewChapterId: String?
@@ -35,14 +50,23 @@ final class BookStore {
   var sherpaSpeakerId: Int = SherpaModelID.piperHuayan.defaultSpeakerId
   var sherpaModels: [SherpaModelInfo] = []
   var isPreviewGenerating = false
+  var aiSettings: AISettings {
+    didSet {
+      Persistence.saveAISettings(aiSettings)
+    }
+  }
+  var chapterSummaryState = ChapterSummaryState()
 
   let speech = SpeechService()
   let audioPlayer = AudioPlayerService()
   private var exportTask: Task<Void, Never>?
   private var previewTask: Task<Void, Never>?
+  private var chapterSummaryTask: Task<Void, Never>?
 
   init() {
     books = Persistence.loadBooks()
+    outputDirectory = Persistence.loadOutputDirectory()
+    aiSettings = Persistence.loadAISettings()
     refreshSherpaModels()
   }
 
@@ -75,12 +99,26 @@ final class BookStore {
     books.first { $0.id == id }
   }
 
+  func canRemoveBook(_ book: Book) -> Bool {
+    !BuiltInBooks.builtInIds.contains(book.id)
+  }
+
+  func removeBook(_ book: Book) {
+    guard canRemoveBook(book) else { return }
+    books.removeAll { $0.id == book.id }
+    Persistence.saveCustomBooks(books)
+    if case .chapters(book.id) = screen {
+      goToLibrary()
+    }
+  }
+
   func chapter(bookId: Book.ID, chapterId: Chapter.ID) -> Chapter? {
     book(by: bookId)?.chapters.first { $0.id == chapterId }
   }
 
   func goToLibrary() {
     cancelExport()
+    cancelChapterSummaryGeneration()
     previewTask?.cancel()
     previewTask = nil
     isPreviewGenerating = false
@@ -147,6 +185,20 @@ final class BookStore {
   func playExportedFile(_ url: URL) {
     speech.stop()
     audioPlayer.play(url: url)
+  }
+
+  func revealInFinder(_ url: URL) {
+    NSWorkspace.shared.activateFileViewerSelecting([url])
+  }
+
+  func openCompletedExportFolder() {
+    guard let directory = exportState.completedDirectory else { return }
+    NSWorkspace.shared.open(directory)
+  }
+
+  func revealChapterSummaryFile() {
+    guard let url = chapterSummaryState.completedURL else { return }
+    revealInFinder(url)
   }
 
   func toggleChapterSelection(_ chapterId: String) {
@@ -280,6 +332,57 @@ final class BookStore {
         exportState.error = error.localizedDescription
       }
     }
+  }
+
+  func generateChapterSummariesLRC(for book: Book) {
+    guard !chapterSummaryState.isGenerating else { return }
+    guard let outputDirectory else {
+      importError = "请先选择输出文件夹"
+      return
+    }
+    guard !book.chapters.isEmpty else {
+      importError = "没有可生成简介的章节"
+      return
+    }
+
+    let bookDir = outputDirectory.appendingPathComponent(sanitized(book.title), isDirectory: true)
+    let selected = selectedChapterIds.isEmpty
+      ? Array(book.chapters.enumerated())
+      : book.chapters.enumerated().filter { selectedChapterIds.contains($0.element.id) }
+    guard !selected.isEmpty else {
+      importError = "请至少选择一个章节"
+      return
+    }
+
+    chapterSummaryState = ChapterSummaryState(isGenerating: true)
+    chapterSummaryTask = Task {
+      do {
+        let url = try await ChapterSummaryService.generateLRC(
+          book: book,
+          chapters: selected.map { (index: $0.offset, chapter: $0.element) },
+          to: bookDir,
+          settings: aiSettings
+        ) { progress in
+          Task { @MainActor in
+            self.chapterSummaryState.progress = progress
+          }
+        }
+        chapterSummaryState.completedURL = url
+        chapterSummaryState.isGenerating = false
+        revealInFinder(url)
+      } catch is CancellationError {
+        chapterSummaryState.isGenerating = false
+      } catch {
+        chapterSummaryState.isGenerating = false
+        chapterSummaryState.error = error.localizedDescription
+      }
+    }
+  }
+
+  func cancelChapterSummaryGeneration() {
+    chapterSummaryTask?.cancel()
+    chapterSummaryTask = nil
+    chapterSummaryState.isGenerating = false
   }
 
   func cancelExport() {

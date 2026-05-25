@@ -7,21 +7,38 @@ struct ChapterListView: View {
   var body: some View {
     List {
       Section {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(book.title).font(.title3.bold())
-          Text(book.author).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+          Text(book.title)
+            .font(.title3.bold())
+            .lineLimit(2)
+          Text(book.author)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
           if let source = book.sourcePath {
-            Text(source).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+            Text(source)
+              .font(.caption2.monospaced())
+              .foregroundStyle(.tertiary)
+              .lineLimit(1)
           }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
       }
 
       Section {
-        HStack {
-          Button("全选") { store.selectAllChapters(for: book) }
-          Button("全不选") { store.deselectAllChapters() }
+        HStack(spacing: 8) {
+          Button {
+            store.selectAllChapters(for: book)
+          } label: {
+            Label("全选", systemImage: "checkmark.circle")
+          }
+          Button {
+            store.deselectAllChapters()
+          } label: {
+            Label("清空", systemImage: "circle")
+          }
         }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
       }
 
       Section("章节（\(store.selectedChapterIds.count)/\(book.chapters.count)）") {
@@ -36,6 +53,7 @@ struct ChapterListView: View {
 
             VStack(alignment: .leading, spacing: 2) {
               Text("\(index + 1). \(chapter.title)")
+                .font(.callout)
                 .lineLimit(2)
               Text("\(chapter.content.count) 字")
                 .font(.caption2)
@@ -47,7 +65,7 @@ struct ChapterListView: View {
               store.selectChapterForPreview(chapter.id)
             }
           }
-          .padding(.vertical, 2)
+          .padding(.vertical, 5)
           .listRowBackground(
             store.previewChapterId == chapter.id
               ? Color.accentColor.opacity(0.12)
@@ -60,7 +78,11 @@ struct ChapterListView: View {
     .navigationTitle(book.title)
     .toolbar {
       ToolbarItem(placement: .navigation) {
-        Button("书库") { store.goToLibrary() }
+        Button {
+          store.goToLibrary()
+        } label: {
+          Label("书库", systemImage: "chevron.left")
+        }
       }
     }
   }
